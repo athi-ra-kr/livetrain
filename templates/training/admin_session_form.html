@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == 'create' %}New session{% else %}Edit session{% endif %}{% endblock %}
+{% block content %}
+<a href="{% url 'training:admin_session_list' %}" class="back-link">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Sessions
+</a>
+<h1>{% if mode == 'create' %}New session{% else %}Edit {{ live_session.title }}{% endif %}</h1>
+<div class="card" style="max-width:620px;">
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="field">
+      <label>Title</label>
+      {{ form.title }}
+    </div>
+    <div class="field">
+      <label>Description</label>
+      {{ form.description }}
+    </div>
+    <div class="field">
+      <label>Banner image (optional)</label>
+      {{ form.banner }}
+    </div>
+    <div class="field">
+      <label>Scheduled at</label>
+      {{ form.scheduled_at }}
+    </div>
+    <div class="field">
+      <label>Visible to groups</label>
+      <div class="checkbox-grid">
+        {% for checkbox in form.groups %}{{ checkbox }}{% endfor %}
+      </div>
+      <p class="help-text">Only members of the selected group(s) will see this session on their dashboard.</p>
+    </div>
+    <div class="field">
+      <label class="flex-row" style="font-weight:400; color:var(--text);">
+        {{ form.chat_enabled }} Chat enabled
+      </label>
+    </div>
+    <button type="submit" class="btn btn-primary">{% if mode == 'create' %}Create session{% else %}Save changes{% endif %}</button>
+    <a href="{% url 'training:admin_session_list' %}" class="btn">Cancel</a>
+  </form>
+</div>
+{% endblock %}

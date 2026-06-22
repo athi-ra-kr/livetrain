@@ -1,0 +1,26 @@
+[Unit]
+Description=MediaMTX (WHIP/WHEP streaming server for Live Education Sessions)
+After=network.target
+
+[Service]
+Type=simple
+# Adjust these paths to wherever you extract the MediaMTX binary + config
+# on your droplet, e.g. /opt/mediamtx/
+ExecStart=/opt/mediamtx/mediamtx /opt/mediamtx/mediamtx.yml
+WorkingDirectory=/opt/mediamtx
+Restart=on-failure
+RestartSec=3
+
+# Runs as a dedicated unprivileged user rather than root.
+# Create it first:  sudo useradd -r -s /usr/sbin/nologin mediamtx
+User=mediamtx
+Group=mediamtx
+
+# Basic sandboxing — MediaMTX doesn't need broad filesystem access.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/mediamtx
+
+[Install]
+WantedBy=multi-user.target

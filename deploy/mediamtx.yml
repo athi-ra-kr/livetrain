@@ -1,0 +1,48 @@
+# MediaMTX configuration for the Live Education Sessions platform.
+#
+# This config enables WHIP (browser publish) and WHEP (browser playback)
+# over WebRTC, with no recording (per the project requirements) and no
+# authentication baked in here — access control happens at the Django
+# layer (only logged-in, group-assigned users ever see the WHEP URL for
+# a given session), and this server should sit behind Nginx with TLS,
+# not be exposed raw on the internet.
+#
+# Install MediaMTX: https://github.com/bluenviron/mediamtx/releases
+# Run: ./mediamtx /path/to/this/mediamtx.yml
+# (or use deploy/mediamtx.service to run it as a systemd service)
+
+###############################################################################
+# Global settings
+
+logLevel: info
+logDestinations: [stdout]
+
+# WebRTC (WHIP/WHEP) listens on this port. Nginx reverse-proxies HTTPS
+# traffic to it (see deploy/nginx-streaming.conf).
+webrtcAddress: :8889
+webrtcEncryption: "no"          # TLS is terminated by Nginx in front of this
+webrtcAllowOrigin: "*"          # tighten to your real domain in production
+
+# ICE servers — STUN is enough for most same-network or simple NAT setups.
+# If admins/viewers are behind restrictive corporate NATs, add a TURN
+# server here (e.g. coturn) for reliable connectivity.
+webrtcICEServers2:
+  - url: stun:stun.l.google.com:19302
+
+# Disable the other input/output protocols this project doesn't use, to
+# keep the attack surface small.
+rtspDisable: true
+rtmpDisable: true
+hlsDisable: true
+srtDisable: true
+
+###############################################################################
+# Path settings
+#
+# "all_others" applies to any stream path not explicitly listed below —
+# i.e. every LiveSession's stream_key, which Django generates dynamically
+# (see training/models.py LiveSession.save()). No recording, per spec.
+
+paths:
+  all_others:
+    record: no

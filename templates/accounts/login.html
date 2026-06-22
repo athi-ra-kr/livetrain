@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Log in — Education Sessions{% endblock %}
+{% block content %}
+<div class="container-narrow">
+  <div class="flex-row" style="justify-content:center; margin-bottom: 10px;">
+    <span class="brand-mark"></span>
+    <h1 style="margin:0; font-size:21px;">Education Sessions</h1>
+  </div>
+  <p class="text-faint" style="text-align:center; font-size:13px; margin-bottom:30px;">Sign in to join your live education sessions</p>
+
+  <div class="card glass-strong">
+    <form method="post">
+      {% csrf_token %}
+      <div class="field">
+        <label for="id_username">Username</label>
+        {{ form.username }}
+      </div>
+      <div class="field">
+        <label for="id_password">Password</label>
+        {{ form.password }}
+      </div>
+      {% if form.non_field_errors %}
+        <p class="error-text">{{ form.non_field_errors.0 }}</p>
+      {% endif %}
+      <button type="submit" class="btn btn-primary btn-block">Log in</button>
+    </form>
+  </div>
+  <p class="text-faint" style="text-align:center; font-size:12.5px; margin-top:20px;">
+    Accounts are created by an administrator. Contact yours if you need access.
+  </p>
+  <div style="text-align:center; margin-top:22px;">
+    <span class="edu-badge">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 4 2 10l10 6 10-6z"/><path d="M6 12.5V18c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5"/></svg>
+      For educational use only
+    </span>
+  </div>
+</div>
+{% endblock %}

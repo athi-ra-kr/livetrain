@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<a href="{% url 'training:profile' %}" class="back-link">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Profile
+</a>
+<div class="page-header">
+  <div>
+    <h1 class="mb-0">Users</h1>
+    <p class="subtitle">Admin-created accounts. No public sign-up exists.</p>
+  </div>
+  <div class="flex-row gap-8">
+    <a href="{% url 'accounts:user_bulk_import' %}" class="btn">Bulk import (Excel)</a>
+    <a href="{% url 'accounts:user_create' %}" class="btn btn-primary">+ New user</a>
+  </div>
+</div>
+
+{% if users %}
+<div class="glass-table-wrap">
+<table>
+  <thead>
+    <tr><th>Username</th><th>Name</th><th>Password</th><th>Groups</th><th>Status</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for u in users %}
+    <tr>
+      <td class="mono">{{ u.username }}</td>
+      <td>{{ u.get_full_name|default:"—" }}</td>
+      <td class="mono">
+        {% if u.plain_password %}
+          <span class="password-cell" data-password="{{ u.plain_password }}" onclick="togglePasswordCell(this)" title="Click to reveal" style="cursor:pointer;">••••••••</span>
+        {% else %}
+          <span class="text-faint">—</span>
+        {% endif %}
+      </td>
+      <td>
+        {% for g in u.groups_custom.all %}<span class="badge badge-completed">{{ g.name }}</span>{% empty %}<span class="text-faint">—</span>{% endfor %}
+      </td>
+      <td>
+        {% if u.is_active_account %}<span class="badge badge-active">Active</span>{% else %}<span class="badge badge-disabled">Disabled</span>{% endif %}
+      </td>
+      <td>
+        <div class="flex-row gap-8">
+          <a href="{% url 'accounts:user_edit' u.pk %}" class="btn btn-sm">Edit</a>
+          <form method="post" action="{% url 'accounts:user_reset_password' u.pk %}" style="display:inline;" onsubmit="return confirm('Reset password for {{ u.username }}?');">
+            {% csrf_token %}<button type="submit" class="btn btn-sm">Reset password</button>
+          </form>
+          <form method="post" action="{% url 'accounts:user_toggle_active' u.pk %}" style="display:inline;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm {% if u.is_active_account %}btn-danger{% endif %}">
+              {% if u.is_active_account %}Disable{% else %}Enable{% endif %}
+            </button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">No users yet. Create one to get started.</div>
+{% endif %}
+
+<script>
+function togglePasswordCell(el) {
+  if (el.textContent === '••••••••') {
+    el.textContent = el.dataset.password;
+  } else {
+    el.textContent = '••••••••';
+  }
+}
+</script>
+{% endblock %}

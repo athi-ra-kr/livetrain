@@ -1,0 +1,299 @@
+{% extends "base_fullscreen.html" %}
+{% block title %}{{ live_session.title }}{% endblock %}
+
+{% block content %}
+<div class="room-shell">
+
+  <div class="room-topbar">
+    <div class="room-topbar-info">
+      <button type="button" class="room-back" onclick="window.location.href='{% url 'training:dashboard' %}'" aria-label="Back to sessions" title="Back to sessions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      </button>
+      <div>
+        <div class="room-topbar-title">{{ live_session.title }}</div>
+        <div style="font-size:12px; opacity:0.75; display:flex; align-items:center; gap:6px; margin-top:2px;">
+          {% if live_session.status == 'live' %}
+            <span class="live-dot"></span> Live
+          {% elif live_session.status == 'upcoming' %}
+            Starts {{ live_session.scheduled_at|date:"M j, g:i A" }}
+          {% else %}
+            Completed
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="room-main">
+    <div class="room-video-area" id="room-video-area">
+      {% if player_config.is_live_stream %}
+        <video id="live-video" autoplay playsinline controls style="display:none;"></video>
+        <div class="room-video-placeholder" id="whep-status-placeholder">
+          <div class="room-video-placeholder-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          </div>
+          <div id="whep-status-text">Connecting to the live stream…</div>
+        </div>
+      {% else %}
+        <div class="room-video-placeholder">
+          <div class="room-video-placeholder-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          </div>
+          <div>{{ player_config.placeholder_message }}</div>
+        </div>
+      {% endif %}
+
+      <!-- Floating Meet-style control bar -->
+      <div class="room-controls">
+        <button type="button" class="control-btn" id="hand-btn" onclick="toggleHand()" aria-label="Raise hand" title="Raise hand">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5V5a1.5 1.5 0 013 0v5M12 10.5V4a1.5 1.5 0 013 0v6.5M15 10.5V6a1.5 1.5 0 013 0v8c0 3.5-2 6-6 6h-1c-3 0-4.5-1-6-3l-2.5-4c-.5-.8-.2-1.8.6-2.2.7-.4 1.6-.2 2.1.4L8 13"/></svg>
+        </button>
+        <button type="button" class="control-btn" id="chat-toggle-btn" onclick="toggleChat()" aria-label="Toggle chat" title="Chat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 01-8.5 8.5c-1.4 0-2.7-.3-3.9-.9L3 21l1.9-5.6A8.5 8.5 0 1121 11.5z"/></svg>
+          <span class="control-badge-dot" id="chat-unread-dot" style="display:none;"></span>
+        </button>
+        <button type="button" class="control-btn control-btn-leave" onclick="leaveRoom()" aria-label="Leave session" title="Leave">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-1 .47-1.92 1.11-2.7 1.91-.18.18-.43.29-.7.29-.28 0-.53-.11-.71-.3L.13 13.39a.996.996 0 01-.13-1.25c.06-.1.14-.19.22-.27C4.04 8.81 7.86 7 12 7s7.96 1.81 11.78 4.87c.08.08.16.17.22.27.21.32.21.74.02 1.06-.06.1-.13.19-.22.28l-2.61 2.83c-.18.19-.43.3-.71.3-.27 0-.52-.11-.7-.29a14.7 14.7 0 00-2.7-1.91.99.99 0 01-.56-.9v-3.1A17.6 17.6 0 0012 9z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="room-scrim" id="room-scrim" onclick="closeChat()"></div>
+
+    <div class="chat-panel" id="chat-panel">
+      <div class="chat-header">
+        <span class="chat-header-title">Chat</span>
+        <button type="button" class="chat-close" onclick="closeChat()" aria-label="Close chat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="hand-raised-strip" id="hand-raised-strip"></div>
+      <div class="chat-messages" id="chat-messages">
+        {% for m in chat_messages %}
+          <div class="chat-message" data-message-id="{{ m.id }}">
+            <span class="author">{{ m.user.get_full_name|default:m.user.username }}</span>
+            <span class="text">{{ m.text }}</span>
+            <span class="time">{{ m.created_at|date:"g:i A" }}</span>
+            {% if request.user.is_staff %}
+              <span class="delete-link" onclick="deleteMessage({{ m.id }})">delete</span>
+            {% endif %}
+          </div>
+        {% empty %}
+          <p class="text-faint" style="font-size:13px;">No messages yet.</p>
+        {% endfor %}
+      </div>
+      {% if live_session.chat_enabled %}
+        <form class="chat-input-row" id="chat-form">
+          {% csrf_token %}
+          <input type="text" id="chat-input" placeholder="Send a message…" maxlength="1000" autocomplete="off">
+          <button type="submit" class="btn btn-primary btn-sm">Send</button>
+        </form>
+      {% else %}
+        <div class="chat-disabled-note">Chat has been disabled for this session.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const SESSION_ID = {{ live_session.pk }};
+const CSRF_TOKEN = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+const IS_STAFF = {{ request.user.is_staff|yesno:"true,false" }};
+
+let lastMessageId = {% if chat_messages %}{{ chat_messages.last.id }}{% else %}0{% endif %};
+const messagesEl = document.getElementById('chat-messages');
+const chatPanel = document.getElementById('chat-panel');
+const chatScrim = document.getElementById('room-scrim');
+const chatToggleBtn = document.getElementById('chat-toggle-btn');
+const unreadDot = document.getElementById('chat-unread-dot');
+
+let chatOpen = false;
+
+function openChat() {
+  chatOpen = true;
+  chatPanel.classList.add('open');
+  chatScrim.classList.add('open');
+  chatToggleBtn.classList.add('active');
+  unreadDot.style.display = 'none';
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function closeChat() {
+  chatOpen = false;
+  chatPanel.classList.remove('open');
+  chatScrim.classList.remove('open');
+  chatToggleBtn.classList.remove('active');
+}
+
+function toggleChat() {
+  if (chatOpen) { closeChat(); } else { openChat(); }
+}
+
+function appendMessage(m) {
+  const div = document.createElement('div');
+  div.className = 'chat-message';
+  div.dataset.messageId = m.id;
+  div.innerHTML = `<span class="author"></span><span class="text"></span><span class="time"></span>` +
+    (IS_STAFF ? `<span class="delete-link" onclick="deleteMessage(${m.id})">delete</span>` : '');
+  div.querySelector('.author').textContent = m.display_name;
+  div.querySelector('.text').textContent = m.text;
+  div.querySelector('.time').textContent = m.created_at;
+  messagesEl.appendChild(div);
+  if (chatOpen) {
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  } else {
+    unreadDot.style.display = 'block';
+  }
+}
+
+async function pollMessages() {
+  try {
+    const res = await fetch(`/chat/session/${SESSION_ID}/poll/?after_id=${lastMessageId}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    data.messages.forEach(m => {
+      appendMessage(m);
+      lastMessageId = m.id;
+    });
+  } catch (e) { /* network hiccup, retried on next interval */ }
+}
+
+setInterval(pollMessages, 3000);
+
+const chatForm = document.getElementById('chat-form');
+if (chatForm) {
+  chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    const res = await fetch(`/chat/session/${SESSION_ID}/send/`, {
+      method: 'POST',
+      headers: {'X-CSRFToken': CSRF_TOKEN, 'Content-Type': 'application/x-www-form-urlencoded'},
+      body: `text=${encodeURIComponent(text)}`,
+    });
+    if (res.ok) {
+      const data = await res.json();
+      appendMessage(data.message);
+      lastMessageId = data.message.id;
+    }
+  });
+}
+
+function deleteMessage(id) {
+  if (!confirm('Delete this message?')) return;
+  fetch(`/chat/session/${SESSION_ID}/message/${id}/delete/`, {
+    method: 'POST',
+    headers: {'X-CSRFToken': CSRF_TOKEN},
+  }).then(res => {
+    if (res.ok) {
+      const el = messagesEl.querySelector(`[data-message-id="${id}"]`);
+      if (el) el.remove();
+    }
+  });
+}
+
+// --- Raise hand: client-side visual toggle for now. Not yet broadcast
+// to the admin in real time — that needs a notification channel, which
+// is a natural follow-on once the chat layer moves beyond polling. ---
+let handRaised = false;
+const handBtn = document.getElementById('hand-btn');
+
+function toggleHand() {
+  handRaised = !handRaised;
+  handBtn.classList.toggle('active', handRaised);
+  handBtn.title = handRaised ? 'Lower hand' : 'Raise hand';
+}
+
+// --- Leave room ---
+function leaveRoom() {
+  navigator.sendBeacon(`/session/${SESSION_ID}/leave/`, new Blob([], {type: 'text/plain'}));
+  window.location.href = "{% url 'training:dashboard' %}";
+}
+
+window.addEventListener('beforeunload', () => {
+  navigator.sendBeacon(`/session/${SESSION_ID}/leave/`, new Blob([], {type: 'text/plain'}));
+});
+
+// --- WHEP playback: connect to MediaMTX and play the live stream ---
+{% if player_config.is_live_stream %}
+const WHEP_URL = "{{ player_config.whep_url }}";
+const liveVideo = document.getElementById('live-video');
+const whepPlaceholder = document.getElementById('whep-status-placeholder');
+const whepStatusText = document.getElementById('whep-status-text');
+let whepPc = null;
+let whepRetryTimeout = null;
+
+async function connectWhep() {
+  if (whepRetryTimeout) { clearTimeout(whepRetryTimeout); whepRetryTimeout = null; }
+
+  whepPc = new RTCPeerConnection();
+  whepPc.addTransceiver('video', { direction: 'recvonly' });
+  whepPc.addTransceiver('audio', { direction: 'recvonly' });
+
+  whepPc.ontrack = (event) => {
+    if (liveVideo.srcObject !== event.streams[0]) {
+      liveVideo.srcObject = event.streams[0];
+      liveVideo.style.display = 'block';
+      whepPlaceholder.style.display = 'none';
+      liveVideo.play().catch(() => { /* autoplay may need a user gesture; controls are visible */ });
+    }
+  };
+
+  whepPc.onconnectionstatechange = () => {
+    if (['failed', 'disconnected', 'closed'].includes(whepPc.connectionState)) {
+      liveVideo.style.display = 'none';
+      whepPlaceholder.style.display = 'flex';
+      whepStatusText.textContent = 'Reconnecting to the live stream…';
+      scheduleWhepRetry();
+    }
+  };
+
+  try {
+    const offer = await whepPc.createOffer();
+    await whepPc.setLocalDescription(offer);
+
+    await new Promise(resolve => {
+      if (whepPc.iceGatheringState === 'complete') return resolve();
+      const check = () => { if (whepPc.iceGatheringState === 'complete') { whepPc.removeEventListener('icegatheringstatechange', check); resolve(); } };
+      whepPc.addEventListener('icegatheringstatechange', check);
+      setTimeout(resolve, 2000);
+    });
+
+    const res = await fetch(WHEP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/sdp' },
+      body: whepPc.localDescription.sdp,
+    });
+    if (!res.ok) {
+      throw new Error(`Stream not available yet (HTTP ${res.status})`);
+    }
+    const answerSdp = await res.text();
+    await whepPc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+  } catch (err) {
+    whepStatusText.textContent = 'Waiting for the instructor to start broadcasting…';
+    scheduleWhepRetry();
+  }
+}
+
+function scheduleWhepRetry() {
+  if (whepPc) { whepPc.close(); whepPc = null; }
+  whepRetryTimeout = setTimeout(connectWhep, 5000);
+}
+
+connectWhep();
+
+window.addEventListener('beforeunload', () => {
+  if (whepPc) whepPc.close();
+});
+{% endif %}
+
+// Open chat by default on desktop (wide screens), closed on mobile.
+if (window.innerWidth > 820) {
+  openChat();
+}
+</script>
+{% endblock %}

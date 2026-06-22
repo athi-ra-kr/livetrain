@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Delete group{% endblock %}
+{% block content %}
+<a href="{% url 'accounts:group_list' %}" class="back-link">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Groups
+</a>
+<h1>Delete "{{ group.name }}"?</h1>
+<p class="text-dim">This removes the group from {{ group.member_count }} user(s) and from any sessions it's assigned to. This cannot be undone.</p>
+<form method="post">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-danger">Delete group</button>
+  <a href="{% url 'accounts:group_list' %}" class="btn">Cancel</a>
+</form>
+{% endblock %}

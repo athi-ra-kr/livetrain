@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Manage sessions{% endblock %}
+{% block content %}
+<a href="{% url 'training:profile' %}" class="back-link">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Profile
+</a>
+<div class="page-header">
+  <div>
+    <h1>Manage sessions</h1>
+    <p class="subtitle">Create sessions and assign them to groups.</p>
+  </div>
+  <a href="{% url 'training:admin_session_create' %}" class="btn btn-primary">+ New session</a>
+</div>
+
+{% if sessions %}
+<div class="glass-table-wrap">
+<table>
+  <thead><tr><th>Title</th><th>Scheduled</th><th>Groups</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+    {% for s in sessions %}
+    <tr>
+      <td>{{ s.title }}</td>
+      <td>{{ s.scheduled_at|date:"M j, g:i A" }}</td>
+      <td>
+        {% for g in s.groups.all %}<span class="badge badge-completed">{{ g.name }}</span>{% empty %}<span class="text-faint">none</span>{% endfor %}
+      </td>
+      <td>
+        {% if s.status == 'live' %}<span class="badge badge-live"><span class="live-dot"></span> Live</span>
+        {% elif s.status == 'upcoming' %}<span class="badge badge-upcoming">Upcoming</span>
+        {% else %}<span class="badge badge-completed">Completed</span>{% endif %}
+      </td>
+      <td>
+        <div class="flex-row gap-8" style="flex-wrap:wrap;">
+          <a href="{% url 'training:admin_session_edit' s.pk %}" class="btn btn-sm">Edit</a>
+          <a href="{% url 'training:admin_session_attendance' s.pk %}" class="btn btn-sm">Attendance</a>
+          {% if s.status == 'upcoming' %}
+            <form method="post" action="{% url 'training:admin_session_go_live' s.pk %}" style="display:inline;">
+              {% csrf_token %}<button type="submit" class="btn btn-sm btn-primary">Go live &amp; broadcast</button>
+            </form>
+          {% elif s.status == 'live' %}
+            <a href="{% url 'training:admin_broadcast' s.pk %}" class="btn btn-sm btn-primary">Broadcast</a>
+            <a href="{% url 'training:session_room' s.pk %}" class="btn btn-sm">View room</a>
+            <form method="post" action="{% url 'training:admin_session_end' s.pk %}" style="display:inline;" onsubmit="return confirm('End this session?');">
+              {% csrf_token %}<button type="submit" class="btn btn-sm btn-danger">End session</button>
+            </form>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">No sessions yet. Create one and assign it to a group.</div>
+{% endif %}
+{% endblock %}

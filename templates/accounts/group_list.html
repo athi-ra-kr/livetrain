@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Groups{% endblock %}
+{% block content %}
+<a href="{% url 'training:profile' %}" class="back-link">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Profile
+</a>
+<div class="page-header">
+  <div>
+    <h1 class="mb-0">Groups</h1>
+    <p class="subtitle">Controls which users see which sessions.</p>
+  </div>
+  <a href="{% url 'accounts:group_create' %}" class="btn btn-primary">+ New group</a>
+</div>
+
+{% if groups %}
+<div class="glass-table-wrap">
+<table>
+  <thead><tr><th>Name</th><th>Members</th><th></th></tr></thead>
+  <tbody>
+    {% for g in groups %}
+    <tr>
+      <td>{{ g.name }}</td>
+      <td>{{ g.member_count }}</td>
+      <td>
+        <div class="flex-row gap-8">
+          <a href="{% url 'accounts:group_edit' g.pk %}" class="btn btn-sm">Edit</a>
+          <a href="{% url 'accounts:group_delete' g.pk %}" class="btn btn-sm btn-danger">Delete</a>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">No groups yet. Create one, then assign users to it.</div>
+{% endif %}
+{% endblock %}

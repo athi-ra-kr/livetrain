@@ -1,0 +1,331 @@
+{% extends "base_fullscreen.html" %}
+{% block title %}Broadcasting — {{ live_session.title }}{% endblock %}
+
+{% block content %}
+<div class="room-shell">
+
+  <div class="room-topbar">
+    <div class="room-topbar-info">
+      <button type="button" class="room-back" onclick="confirmLeave()" aria-label="Back" title="Back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      </button>
+      <div>
+        <div class="room-topbar-title">{{ live_session.title }}</div>
+        <div style="font-size:12px; opacity:0.75; margin-top:2px;">Broadcaster</div>
+      </div>
+    </div>
+    <a href="{% url 'training:session_room' live_session.pk %}" class="room-pill-link" title="View as participant">
+      Preview as viewer
+    </a>
+  </div>
+
+  <div id="broadcast-status" class="broadcast-status">
+    <span class="live-dot"></span>
+    <span id="broadcast-status-text">Not broadcasting</span>
+  </div>
+
+  <div class="room-main">
+    <div class="room-video-area" id="room-video-area">
+      <video id="local-preview" autoplay muted playsinline style="width:100%; height:100%; object-fit:contain; background:#000; display:none;"></video>
+
+      <div class="room-video-placeholder" id="broadcast-placeholder">
+        <div class="room-video-placeholder-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+        </div>
+        <div id="broadcast-placeholder-text">
+          {% if publisher_config.is_configured %}
+            Choose camera or screen share below, then start broadcasting.
+          {% else %}
+            Streaming isn't configured on this server yet. You can still preview the room — see <span class="mono">deploy/STREAMING.md</span> to enable real broadcasting.
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="mic-meter" id="mic-meter" style="display:none;">
+        {% for i in "12345678" %}<div class="mic-meter-bar" data-bar></div>{% endfor %}
+      </div>
+
+      <div class="room-controls" style="flex-direction:column; gap:14px; padding:14px 18px; bottom:24px;">
+        <div class="source-toggle-group">
+          <button type="button" class="source-toggle-btn active" id="source-camera-btn" onclick="selectSource('camera')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>
+            Camera
+          </button>
+          <button type="button" class="source-toggle-btn" id="source-screen-btn" onclick="selectSource('screen')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            Screen share
+          </button>
+        </div>
+
+        <div class="flex-row gap-8" style="justify-content:center;">
+          <button type="button" class="control-btn" id="mute-btn" onclick="toggleMute()" title="Mute microphone" aria-label="Mute microphone" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 00-3 3v6a3 3 0 006 0V5a3 3 0 00-3-3z"/><path d="M19 10v1a7 7 0 01-14 0v-1M12 18v4M8 22h8"/></svg>
+          </button>
+          <button type="button" class="btn broadcast-go-btn" id="go-live-btn" onclick="toggleBroadcast()" {% if not publisher_config.is_configured %}disabled{% endif %}>
+            <svg viewBox="0 0 24 24" fill="currentColor" id="go-live-icon"><circle cx="12" cy="12" r="6"/></svg>
+            <span id="go-live-label">Start broadcasting</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="position:absolute; bottom:14px; left:14px; right:14px; max-width:420px; pointer-events:none;">
+    <div class="broadcast-help-card" style="pointer-events:auto;" id="broadcast-error" hidden></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const WHIP_PUBLISH_URL = {% if publisher_config.whip_url %}"{{ publisher_config.whip_url }}"{% else %}null{% endif %};
+const SESSION_ID = {{ live_session.pk }};
+
+let currentSource = 'camera'; // 'camera' | 'screen'
+let localStream = null;
+let pc = null; // RTCPeerConnection
+let isBroadcasting = false;
+let isMuted = false;
+let audioCtx = null;
+let analyser = null;
+let meterRAF = null;
+
+const previewVideo = document.getElementById('local-preview');
+const placeholder = document.getElementById('broadcast-placeholder');
+const placeholderText = document.getElementById('broadcast-placeholder-text');
+const statusEl = document.getElementById('broadcast-status');
+const statusText = document.getElementById('broadcast-status-text');
+const goLiveBtn = document.getElementById('go-live-btn');
+const goLiveLabel = document.getElementById('go-live-label');
+const muteBtn = document.getElementById('mute-btn');
+const micMeter = document.getElementById('mic-meter');
+const errorBox = document.getElementById('broadcast-error');
+const cameraBtn = document.getElementById('source-camera-btn');
+const screenBtn = document.getElementById('source-screen-btn');
+
+function showError(msg) {
+  errorBox.textContent = msg;
+  errorBox.hidden = false;
+}
+function clearError() {
+  errorBox.hidden = true;
+}
+
+function selectSource(source) {
+  if (isBroadcasting) return; // don't allow source swap mid-broadcast in this build
+  currentSource = source;
+  cameraBtn.classList.toggle('active', source === 'camera');
+  screenBtn.classList.toggle('active', source === 'screen');
+  startPreview();
+}
+
+async function startPreview() {
+  clearError();
+  stopLocalStream();
+  try {
+    if (currentSource === 'camera') {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    } else {
+      localStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      // If the user stops sharing via the browser's native "Stop sharing"
+      // control, treat that the same as clicking our own stop button.
+      const [videoTrack] = localStream.getVideoTracks();
+      if (videoTrack) {
+        videoTrack.addEventListener('ended', () => { if (isBroadcasting) stopBroadcast(); });
+      }
+    }
+    previewVideo.srcObject = localStream;
+    previewVideo.style.display = 'block';
+    placeholder.style.display = 'none';
+    muteBtn.disabled = false;
+    setupMicMeter(localStream);
+  } catch (err) {
+    showError(`Couldn't access ${currentSource === 'camera' ? 'camera/microphone' : 'screen share'}: ${err.message}. Check your browser's permission prompt.`);
+  }
+}
+
+function stopLocalStream() {
+  if (localStream) {
+    localStream.getTracks().forEach(t => t.stop());
+    localStream = null;
+  }
+  previewVideo.srcObject = null;
+  previewVideo.style.display = 'none';
+  micMeter.style.display = 'none';
+  if (meterRAF) cancelAnimationFrame(meterRAF);
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+}
+
+function setupMicMeter(stream) {
+  const audioTracks = stream.getAudioTracks();
+  if (!audioTracks.length) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const source = audioCtx.createMediaStreamSource(stream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 64;
+  source.connect(analyser);
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  const bars = document.querySelectorAll('#mic-meter [data-bar]');
+  micMeter.style.display = 'flex';
+
+  function tick() {
+    analyser.getByteFrequencyData(data);
+    const avg = data.reduce((a, b) => a + b, 0) / data.length;
+    const level = Math.min(1, avg / 90);
+    bars.forEach((bar, i) => {
+      const threshold = (i + 1) / bars.length;
+      const h = level >= threshold * 0.6 ? 4 + level * 16 : 4;
+      bar.style.height = `${h}px`;
+    });
+    meterRAF = requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+function toggleMute() {
+  if (!localStream) return;
+  isMuted = !isMuted;
+  localStream.getAudioTracks().forEach(t => t.enabled = !isMuted);
+  muteBtn.classList.toggle('active', isMuted);
+}
+
+async function startWhipPublish() {
+  if (!WHIP_PUBLISH_URL) {
+    showError("Streaming isn't configured on this server. See deploy/STREAMING.md.");
+    return false;
+  }
+  if (!localStream) {
+    showError('Start your camera or screen share first.');
+    return false;
+  }
+
+  pc = new RTCPeerConnection();
+  localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+
+  // Auto-reconnect: if the publish connection drops mid-broadcast
+  // (network blip, droplet hiccup, etc.), automatically attempt to
+  // re-publish rather than silently going dark.
+  pc.onconnectionstatechange = () => {
+    if (!isBroadcasting) return;
+    if (['failed', 'disconnected'].includes(pc.connectionState)) {
+      statusText.textContent = 'Reconnecting…';
+      attemptWhipReconnect();
+    }
+  };
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+
+  // Wait briefly for ICE gathering so the offer SDP includes candidates
+  // (simple non-trickle approach, sufficient for same-network publishing).
+  await new Promise(resolve => {
+    if (pc.iceGatheringState === 'complete') return resolve();
+    const check = () => { if (pc.iceGatheringState === 'complete') { pc.removeEventListener('icegatheringstatechange', check); resolve(); } };
+    pc.addEventListener('icegatheringstatechange', check);
+    setTimeout(resolve, 2000); // don't block forever on slow ICE
+  });
+
+  try {
+    const res = await fetch(WHIP_PUBLISH_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/sdp' },
+      body: pc.localDescription.sdp,
+    });
+    if (!res.ok) {
+      throw new Error(`MediaMTX rejected the WHIP request (HTTP ${res.status}). Is MediaMTX running and reachable at this URL?`);
+    }
+    const answerSdp = await res.text();
+    await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+    return true;
+  } catch (err) {
+    showError(`Couldn't start broadcasting: ${err.message}`);
+    pc.close();
+    pc = null;
+    return false;
+  }
+}
+
+function stopWhipPublish() {
+  if (pc) {
+    pc.close();
+    pc = null;
+  }
+}
+
+let whipReconnectAttempts = 0;
+const MAX_WHIP_RECONNECT_ATTEMPTS = 5;
+
+async function attemptWhipReconnect() {
+  if (!isBroadcasting || !localStream) return;
+  if (whipReconnectAttempts >= MAX_WHIP_RECONNECT_ATTEMPTS) {
+    showError('Lost connection to the streaming server after several attempts. Click "Stop broadcasting" and try again.');
+    stopBroadcast();
+    return;
+  }
+  whipReconnectAttempts++;
+  stopWhipPublish();
+  const ok = await startWhipPublish();
+  if (ok) {
+    whipReconnectAttempts = 0;
+    statusText.textContent = 'Broadcasting';
+    clearError();
+  } else {
+    setTimeout(attemptWhipReconnect, 2000 * whipReconnectAttempts); // backoff
+  }
+}
+
+async function toggleBroadcast() {
+  if (!isBroadcasting) {
+    if (!localStream) await startPreview();
+    if (!localStream) return; // permission denied or error
+    whipReconnectAttempts = 0;
+    goLiveBtn.disabled = true;
+    const ok = await startWhipPublish();
+    goLiveBtn.disabled = false;
+    if (!ok) return;
+
+    isBroadcasting = true;
+    statusEl.classList.add('is-live');
+    statusText.textContent = 'Broadcasting';
+    goLiveLabel.textContent = 'Stop broadcasting';
+    goLiveBtn.classList.add('stop');
+    cameraBtn.style.opacity = '0.5';
+    screenBtn.style.opacity = '0.5';
+    clearError();
+  } else {
+    stopBroadcast();
+  }
+}
+
+function stopBroadcast() {
+  stopWhipPublish();
+  isBroadcasting = false;
+  statusEl.classList.remove('is-live');
+  statusText.textContent = 'Not broadcasting';
+  goLiveLabel.textContent = 'Start broadcasting';
+  goLiveBtn.classList.remove('stop');
+  cameraBtn.style.opacity = '1';
+  screenBtn.style.opacity = '1';
+}
+
+function confirmLeave() {
+  if (isBroadcasting) {
+    if (!confirm('You are still broadcasting. Leave anyway? This will stop the stream.')) return;
+    stopBroadcast();
+  }
+  stopLocalStream();
+  window.location.href = "{% url 'training:admin_session_list' %}";
+}
+
+window.addEventListener('beforeunload', (e) => {
+  if (isBroadcasting) {
+    stopWhipPublish();
+  }
+});
+
+// Auto-start the camera preview on load if streaming is configured.
+{% if publisher_config.is_configured %}
+startPreview();
+{% endif %}
+</script>
+{% endblock %}

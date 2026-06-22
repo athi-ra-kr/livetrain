@@ -1,0 +1,10 @@
+[Unit]
+Description=Run session reminder checks every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+Unit=session-reminders.service
+
+[Install]
+WantedBy=timers.target

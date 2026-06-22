@@ -1,0 +1,10 @@
+[Unit]
+Description=Send WhatsApp reminders for upcoming education sessions
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+# Adjust to your actual deployment path and venv.
+WorkingDirectory=/opt/livetrain
+ExecStart=/opt/livetrain/venv/bin/python manage.py send_session_reminders
+User=www-data

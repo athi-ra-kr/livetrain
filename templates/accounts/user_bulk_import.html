@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Bulk import users{% endblock %}
+{% block content %}
+<a href="{% url 'accounts:user_list' %}" class="back-link">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Users
+</a>
+<h1>Bulk import users</h1>
+<p class="text-dim" style="margin-top:-10px;">Upload an Excel file to create multiple accounts at once.</p>
+
+<div class="card" style="max-width:620px; margin-bottom:24px;">
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="field">
+      <label>{{ form.excel_file.label }}</label>
+      {{ form.excel_file }}
+      <p class="help-text">{{ form.excel_file.help_text }}</p>
+    </div>
+    <button type="submit" class="btn btn-primary">Import</button>
+  </form>
+</div>
+
+{% if results %}
+<h2 class="section-title">Import results</h2>
+<div class="glass-table-wrap">
+<table>
+  <thead><tr><th>Row</th><th>Username</th><th>Status</th><th>Detail</th></tr></thead>
+  <tbody>
+    {% for r in results %}
+    <tr>
+      <td>{{ r.row_number }}</td>
+      <td class="mono">{{ r.username }}</td>
+      <td>
+        {% if r.status == 'created' %}<span class="badge badge-active">Created</span>
+        {% elif r.status == 'skipped' %}<span class="badge badge-completed">Skipped</span>
+        {% else %}<span class="badge badge-disabled">Error</span>{% endif %}
+      </td>
+      <td class="text-dim">{{ r.detail }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}
